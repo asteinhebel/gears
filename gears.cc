@@ -99,7 +99,7 @@ void Output::Record()
   int copyNo=handle->GetReplicaNumber();
   if (copyNo<=0) return; //skip uninteresting volumes (copy No. of world == 0)
   if (trk.size()>=10000) {
-    G4cout<<"GEARS: # of step points >=10000. Recording stopped."<<G4endl;
+    G4cout<<"GEARS: # of step points >=10000. Recording stopped."<<G4endl; 
     fTrack->SetTrackStatus(fKillTrackAndSecondaries);
     return;
   }
@@ -240,13 +240,13 @@ G4bool LineProcessor::ProcessLine(const vector<G4String> &words)
           bdr->optic->SetType(dielectric_dielectric);
         else if (value=="firsov") bdr->optic->SetType(firsov);
         else if (value=="x_ray") bdr->optic->SetType(x_ray);
-        else G4cout<<"GERAS: Ignore unknown surface type "<<value<<G4endl;
+        else G4cout<<"GEARS: Ignore unknown surface type "<<value<<G4endl;
       } else if (setting=="model") {
         if (value=="glisur") bdr->optic->SetModel(glisur);
         else if (value=="unified") bdr->optic->SetModel(unified);
-        else G4cout<<"GERAS: Ignore unknown surface model "<<value<<G4endl;
+        else G4cout<<"GEARS: Ignore unknown surface model "<<value<<G4endl;
       } else if (setting=="finish") {
-        G4cout<<"GERAS: Set surface finish to be "<<value<<G4endl;
+        G4cout<<"GEARS: Set surface finish to be "<<value<<G4endl;
         if (value=="polished") bdr->optic->SetFinish(polished);
         else if (value=="polishedfrontpainted")
           bdr->optic->SetFinish(polishedfrontpainted);
@@ -258,13 +258,13 @@ G4bool LineProcessor::ProcessLine(const vector<G4String> &words)
         else if (value=="groundbackpainted")
           bdr->optic->SetFinish(groundbackpainted);
         else {
-          G4cout<<"GERAS: Unknown surface finish: "<<value<<"!"<<G4endl;
+          G4cout<<"GEARS: Unknown surface finish: "<<value<<"!"<<G4endl;
           abort();
         }
       } else if (setting=="sigma_alpha") {
         bdr->optic->SetSigmaAlpha(G4UIcommand::ConvertToInt(value));
       } else
-        G4cout<<"GERAS: Ignore unknown surface setting "<<value<<G4endl;
+        G4cout<<"GEARS: Ignore unknown surface setting "<<value<<G4endl;
       i+=2;
     }
     if (i<words.size()) { // break while loop because of "property"
@@ -285,11 +285,22 @@ G4MaterialPropertiesTable* LineProcessor::CreateMaterialPropertiesTable(
   bool photonEnergyUnDefined=true;
   int cnt=0; // number of photon energy values
   double *energies=NULL; // photon energy values
+  int cnt0=0; // number of particle energy values ALS
+  double *energies0=NULL; // particle energy values ALS
   auto table = new G4MaterialPropertiesTable();
   for (size_t i=idxOfWords; i<words.size(); i++) {
     G4String property = words[i]; G4StrUtil::to_upper(property);
-    if (G4StrUtil::contains(property,"TIMECONSTANT") ||
+    if (property=="IONSCINTILLATIONYIELD" || property=="PROTONSCINTILLATIONYIELD" || property=="ELECTRONSCINTILLATIONYIELD" || property=="DEUTERONSCINTILLATIONYIELD") { //ALS
+      double *values = new double[cnt0]; //ALS
+      for (int j=0; j<cnt0; j++) values[j]=G4tgrUtils::GetDouble(words[i+1+j]); //ALS
+      G4cout<<"GEARS: "<<property<<"="<<values[0]<<", "
+        <<values[1]<<"..."<<G4endl;
+      table->AddProperty(property, energies0, values, cnt0); //ALS
+      delete[] values;// array has been used
+      i=i+cnt0; //ALS
+    } else if (G4StrUtil::contains(property,"TIMECONSTANT") ||
         G4StrUtil::contains(property,"SCINTILLATIONYIELD") ||
+        G4StrUtil::contains(property,"YIELD") ||
         property=="RESOLUTIONSCALE" || property=="YIELDRATIO") {
       table->AddConstProperty(property, G4tgrUtils::GetDouble(words[i+1]));
       G4cout<<"GEARS: "<<property<<"="<<words[i+1]<<G4endl;
@@ -301,6 +312,13 @@ G4MaterialPropertiesTable* LineProcessor::CreateMaterialPropertiesTable(
       for (int j=0; j<cnt; j++)
         energies[j]=G4tgrUtils::GetDouble(words[i+2+j]);
       i=i+1+cnt; // array has been used
+    // ALS
+    } else if (property.substr(0,12)=="PARTICLE_ENE") {
+      cnt0 = G4UIcommand::ConvertToInt(words[i+1]); // get array size
+      energies0 = new double[cnt0]; // create energy array
+      for (int j=0; j<cnt0; j++)
+        energies0[j]=G4tgrUtils::GetDouble(words[i+2+j]);
+      i=i+1+cnt0; // array has been used
     } else { // wavelength-dependent properties
       if (photonEnergyUnDefined) {
         G4cout<<"GEARS: photon energies undefined, "
@@ -317,6 +335,7 @@ G4MaterialPropertiesTable* LineProcessor::CreateMaterialPropertiesTable(
     }
   }
   delete[] energies;
+  delete[] energies0; //ALS
   return table;
 }
 //______________________________________________________________________________
